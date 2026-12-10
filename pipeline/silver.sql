@@ -114,7 +114,7 @@ WHERE rn = 1;
 CREATE OR REFRESH MATERIALIZED VIEW workspace.tlc_silver.silver_trips (
   -- rows that fail these are dropped here and appear in silver_quarantine
   CONSTRAINT dropoff_after_pickup EXPECT (dropoff_datetime > pickup_datetime) ON VIOLATION DROP ROW,
-  CONSTRAINT positive_trip_time   EXPECT (trip_time > 0) ON VIOLATION DROP ROW,
+  CONSTRAINT positive_trip_seconds  EXPECT (trip_time > 0) ON VIOLATION DROP ROW,
   -- warn only: counts show up in the pipeline UI, rows are kept and flagged
   CONSTRAINT fare_positive        EXPECT (base_passenger_fare > 0),
   CONSTRAINT miles_positive       EXPECT (trip_miles > 0)
