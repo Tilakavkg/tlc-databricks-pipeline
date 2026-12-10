@@ -113,13 +113,15 @@ WHERE rn = 1;
 -- ---------------------------------------------------------------------------
 CREATE OR REFRESH MATERIALIZED VIEW workspace.tlc_silver.silver_trips (
   -- rows that fail these are dropped here and appear in silver_quarantine
+  -- (expectations are checked against the OUTPUT columns, so trip_seconds, not trip_time)
   CONSTRAINT dropoff_after_pickup EXPECT (dropoff_datetime > pickup_datetime) ON VIOLATION DROP ROW,
-  CONSTRAINT positive_trip_time  EXPECT (trip_seconds > 0) ON VIOLATION DROP ROW,
+  CONSTRAINT positive_trip_time   EXPECT (trip_seconds > 0) ON VIOLATION DROP ROW,
   -- warn only: counts show up in the pipeline UI, rows are kept and flagged
   CONSTRAINT fare_positive        EXPECT (base_passenger_fare > 0),
   CONSTRAINT miles_positive       EXPECT (trip_miles > 0)
 )
 COMMENT 'Clean HVFHV trips (batch + stream), one row per trip, with data quality flags'
+TBLPROPERTIES ('delta.feature.timestampNtz' = 'supported')
 AS
 SELECT
   sha2(concat_ws('|',
@@ -175,6 +177,7 @@ FROM trips_dedup;
 -- ---------------------------------------------------------------------------
 CREATE OR REFRESH MATERIALIZED VIEW workspace.tlc_silver.silver_quarantine
 COMMENT 'Rejected rows (unreadable stream messages and impossible trips) with the reason'
+TBLPROPERTIES ('delta.feature.timestampNtz' = 'supported')
 AS
 SELECT * FROM stream_unreadable
 UNION ALL
