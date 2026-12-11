@@ -12,6 +12,9 @@
 bundle:
   name: tlc-databricks-pipeline
 
+include:
+  - resources/*.yml
+
 resources:
   pipelines:
     tlc_silver_gold:

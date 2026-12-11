@@ -1,0 +1,1522 @@
+{
+  "datasets": [
+    {
+      "displayName": "ds_daily",
+      "name": "0bb67ebb",
+      "queryLines": [
+        "SELECT\r\n",
+        "  pickup_date,\r\n",
+        "  company,\r\n",
+        "  trips,\r\n",
+        "  avg_fare,\r\n",
+        "  tip_rate,\r\n",
+        "  total_base_fare,\r\n",
+        "  total_driver_pay,\r\n",
+        "  round(total_driver_pay / nullif(total_base_fare, 0), 4) AS driver_pay_share,\r\n",
+        "  airport_trips,\r\n",
+        "  total_cbd_congestion_fee,\r\n",
+        "  avg_wait_minutes\r\n",
+        "FROM workspace.tlc_gold.gold_daily_summary\r\n",
+        "WHERE is_complete_day"
+      ]
+    },
+    {
+      "displayName": "ds_kpis",
+      "name": "64af66b0",
+      "queryLines": [
+        "SELECT\r\n",
+        "  sum(trips)                                                AS total_trips,\r\n",
+        "  round(sum(total_base_fare), 0)                            AS total_base_fare,\r\n",
+        "  round(sum(total_base_fare) / sum(trips), 2)               AS base_fare_per_trip,\r\n",
+        "  round(sum(total_tips) / sum(total_base_fare), 4)          AS tip_rate,\r\n",
+        "  round(sum(total_driver_pay) / sum(total_base_fare), 4)    AS driver_pay_share,\r\n",
+        "  round(sum(total_cbd_congestion_fee), 0)                   AS total_cbd_fee\r\n",
+        "FROM workspace.tlc_gold.gold_daily_summary\r\n",
+        "WHERE is_complete_day"
+      ]
+    },
+    {
+      "displayName": "ds_heatmap",
+      "name": "88015399",
+      "queryLines": [
+        "SELECT\r\n",
+        "  day_of_week_num,\r\n",
+        "  day_of_week,\r\n",
+        "  pickup_hour,\r\n",
+        "  round(sum(trips) / count(DISTINCT pickup_date), 0) AS avg_trips_per_hour\r\n",
+        "FROM workspace.tlc_gold.gold_hourly_zone_demand\r\n",
+        "WHERE pickup_date IN (SELECT pickup_date FROM workspace.tlc_gold.gold_daily_summary WHERE is_complete_day)\r\n",
+        "GROUP BY day_of_week_num, day_of_week, pickup_hour"
+      ]
+    },
+    {
+      "displayName": "ds_wait",
+      "name": "7be44af7",
+      "queryLines": [
+        "SELECT\r\n",
+        "  day_of_week_num,\r\n",
+        "  day_of_week,\r\n",
+        "  pickup_hour,\r\n",
+        "  round(sum(avg_wait_minutes * trips) /\r\n",
+        "        sum(CASE WHEN avg_wait_minutes IS NOT NULL THEN trips END), 2) AS avg_wait_minutes\r\n",
+        "FROM workspace.tlc_gold.gold_hourly_zone_demand\r\n",
+        "WHERE pickup_date IN (SELECT pickup_date FROM workspace.tlc_gold.gold_daily_summary WHERE is_complete_day)\r\n",
+        "GROUP BY day_of_week_num, day_of_week, pickup_hour"
+      ]
+    },
+    {
+      "displayName": "ds_top_zones",
+      "name": "e7547ffd",
+      "queryLines": [
+        "SELECT pickup_zone, pickup_borough, trips, avg_fare, tip_rate, avg_wait_minutes, airport_trips\r\n",
+        "FROM workspace.tlc_gold.gold_zone_summary\r\n",
+        "ORDER BY trips DESC\r\n",
+        "LIMIT 15"
+      ]
+    },
+    {
+      "displayName": "Lyft spike",
+      "name": "3384f868",
+      "queryLines": [
+        "SELECT pickup_date, company, trips, avg_fare,\r\n",
+        "       round(total_driver_pay / total_base_fare, 4) AS driver_pay_share\r\n",
+        "FROM workspace.tlc_gold.gold_daily_summary\r\n",
+        "WHERE is_complete_day\r\n",
+        "ORDER BY driver_pay_share DESC\r\n",
+        "LIMIT 10;"
+      ]
+    },
+    {
+      "displayName": "ds_flows",
+      "name": "bb6ff1c1",
+      "queryLines": [
+        "SELECT\r\n",
+        "  pickup_borough,\r\n",
+        "  dropoff_borough,\r\n",
+        "  trips,\r\n",
+        "  log10(trips) AS log_trips,\r\n",
+        "  avg_fare,\r\n",
+        "  avg_trip_miles\r\n",
+        "FROM workspace.tlc_gold.gold_borough_flows\r\n",
+        "WHERE pickup_borough NOT IN ('Unknown', 'N/A')\r\n",
+        "  AND dropoff_borough NOT IN ('Unknown', 'N/A')"
+      ]
+    },
+    {
+      "displayName": "ds_flow_split",
+      "name": "abe2a2ae",
+      "queryLines": [
+        "SELECT\r\n",
+        "  CASE WHEN pickup_borough = dropoff_borough THEN 'Same borough' ELSE 'Cross-borough' END AS trip_type,\r\n",
+        "  sum(trips) AS trips,\r\n",
+        "  round(sum(avg_fare * trips) / sum(trips), 2)       AS avg_fare,\r\n",
+        "  round(sum(avg_trip_miles * trips) / sum(trips), 2) AS avg_trip_miles\r\n",
+        "FROM workspace.tlc_gold.gold_borough_flows\r\n",
+        "WHERE pickup_borough NOT IN ('Unknown', 'N/A')\r\n",
+        "  AND dropoff_borough NOT IN ('Unknown', 'N/A')\r\n",
+        "GROUP BY 1"
+      ]
+    },
+    {
+      "displayName": "ds_service_zone",
+      "name": "859cb161",
+      "queryLines": [
+        "SELECT\r\n",
+        "  pickup_service_zone,\r\n",
+        "  sum(trips) AS trips,\r\n",
+        "  round(sum(avg_fare * trips) / sum(trips), 2) AS avg_fare\r\n",
+        "FROM workspace.tlc_gold.gold_zone_summary\r\n",
+        "GROUP BY pickup_service_zone"
+      ]
+    },
+    {
+      "displayName": "ds_dq_flags",
+      "name": "55c1cd49",
+      "queryLines": [
+        "WITH totals AS (\r\n",
+        "  SELECT source, sum(row_count) AS total\r\n",
+        "  FROM workspace.tlc_gold.gold_data_quality\r\n",
+        "  WHERE check_name = 'trips_total'\r\n",
+        "  GROUP BY source\r\n",
+        ")\r\n",
+        "SELECT\r\n",
+        "  q.check_name,\r\n",
+        "  q.source,\r\n",
+        "  sum(q.row_count)                                      AS flagged_rows,\r\n",
+        "  round(100.0 * sum(q.row_count) / t.total, 3)          AS pct_of_trips\r\n",
+        "FROM workspace.tlc_gold.gold_data_quality q\r\n",
+        "JOIN totals t ON q.source = t.source\r\n",
+        "WHERE q.pickup_date IS NOT NULL\r\n",
+        "  AND q.check_name <> 'trips_total'\r\n",
+        "GROUP BY q.check_name, q.source, t.total"
+      ]
+    },
+    {
+      "displayName": "ds_quarantine",
+      "name": "a5e05f5d",
+      "queryLines": [
+        "SELECT\r\n",
+        "  regexp_replace(check_name, '^quarantine: ', '') AS reject_reason,\r\n",
+        "  source,\r\n",
+        "  row_count\r\n",
+        "FROM workspace.tlc_gold.gold_data_quality\r\n",
+        "WHERE pickup_date IS NULL"
+      ]
+    },
+    {
+      "displayName": "ds_source_mix",
+      "name": "e19f3201",
+      "queryLines": [
+        "SELECT source, sum(row_count) AS trips\r\n",
+        "FROM workspace.tlc_gold.gold_data_quality\r\n",
+        "WHERE check_name = 'trips_total'\r\n",
+        "GROUP BY source"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "displayName": "Overview",
+      "layout": [
+        {
+          "position": {
+            "height": 3,
+            "width": 3,
+            "x": 6,
+            "y": 0
+          },
+          "widget": {
+            "name": "total-trips",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "64af66b0",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`total_trips`)",
+                      "name": "sum(total_trips)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_trips)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Total trips"
+                }
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 3,
+            "x": 9,
+            "y": 0
+          },
+          "widget": {
+            "name": "base-fare-revenue",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "64af66b0",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`total_base_fare`)",
+                      "name": "sum(total_base_fare)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_base_fare)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "max"
+                    },
+                    "type": "number-currency"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Base fare revenue"
+                }
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 3,
+            "x": 6,
+            "y": 3
+          },
+          "widget": {
+            "name": "tip-rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "64af66b0",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`tip_rate`)",
+                      "name": "sum(tip_rate)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(tip_rate)",
+                  "format": {
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "max"
+                    },
+                    "type": "number-percent"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Tip rate"
+                }
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 3,
+            "x": 9,
+            "y": 3
+          },
+          "widget": {
+            "name": "driver-pay-share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "64af66b0",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`driver_pay_share`)",
+                      "name": "sum(driver_pay_share)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(driver_pay_share)",
+                  "format": {
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "max"
+                    },
+                    "type": "number-percent"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Driver pay share"
+                }
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "name": "total-trips-1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0bb67ebb",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`company`",
+                      "name": "company"
+                    },
+                    {
+                      "expression": "`pickup_date`",
+                      "name": "pickup_date"
+                    },
+                    {
+                      "expression": "SUM(`trips`)",
+                      "name": "sum(trips)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "company",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "pickup_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(trips)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "description": {
+                  "fields": [],
+                  "value": "Compares the daily number of trips completed by Lyft and Uber over the selected period."
+                },
+                "showDescription": true,
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Daily Trip Volume by Company:"
+                }
+              },
+              "version": 3,
+              "widgetType": "line"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 6,
+            "y": 6
+          },
+          "widget": {
+            "name": "average-tip-rate-trend-company",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0bb67ebb",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`company`",
+                      "name": "company"
+                    },
+                    {
+                      "expression": "DATE_TRUNC(\"DAY\", `pickup_date`)",
+                      "name": "daily(pickup_date)"
+                    },
+                    {
+                      "expression": "AVG(`tip_rate`)",
+                      "name": "avg(tip_rate)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "company",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "daily(pickup_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(tip_rate)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "description": {
+                  "fields": [],
+                  "value": "Tracks the average customer tip rate over time, highlighting differences in tipping behaviour between Lyft and Uber."
+                },
+                "showDescription": true,
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Average Tip Rate Trend by Company:"
+                }
+              },
+              "version": 3,
+              "widgetType": "line"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 6
+          },
+          "widget": {
+            "name": "driver-share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0bb67ebb",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`company`",
+                      "name": "company"
+                    },
+                    {
+                      "expression": "DATE_TRUNC(\"DAY\", `pickup_date`)",
+                      "name": "daily(pickup_date)"
+                    },
+                    {
+                      "expression": "AVG(`driver_pay_share`)",
+                      "name": "avg(driver_pay_share)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "company",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "daily(pickup_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(driver_pay_share)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "description": {
+                  "fields": [],
+                  "value": "Compares the proportion of trip revenue allocated to drivers versus the base fare, excluding tips, tolls, taxes and fees."
+                },
+                "showDescription": true,
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Driver Pay Share Comparison:"
+                }
+              },
+              "version": 3,
+              "widgetType": "line"
+            }
+          }
+        }
+      ],
+      "layoutVersion": "GRID_V1",
+      "name": "86229ab1",
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "displayName": "Demand",
+      "layout": [
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "name": "average-trips-per-hour",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "88015399",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`avg_trips_per_hour`)",
+                      "name": "sum(avg_trips_per_hour)"
+                    },
+                    {
+                      "expression": "`pickup_hour`",
+                      "name": "pickup_hour"
+                    },
+                    {
+                      "expression": "`day_of_week`",
+                      "name": "day_of_week"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "sum(avg_trips_per_hour)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "x": {
+                  "fieldName": "pickup_hour",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "day_of_week",
+                  "scale": {
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Mon",
+                        "Tue",
+                        "Wed",
+                        "Thu",
+                        "Fri",
+                        "Sat",
+                        "Sun"
+                      ]
+                    },
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Average trips per hour"
+                }
+              },
+              "version": 3,
+              "widgetType": "heatmap"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 6,
+            "y": 0
+          },
+          "widget": {
+            "name": "average-wait-minutes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "7be44af7",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`avg_wait_minutes`)",
+                      "name": "sum(avg_wait_minutes)"
+                    },
+                    {
+                      "expression": "`pickup_hour`",
+                      "name": "pickup_hour"
+                    },
+                    {
+                      "expression": "`day_of_week`",
+                      "name": "day_of_week"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "sum(avg_wait_minutes)",
+                  "scale": {
+                    "colorRamp": {
+                      "baseColor": {
+                        "position": 4,
+                        "themeColorType": "visualizationColors"
+                      },
+                      "mode": "single-hue"
+                    },
+                    "type": "quantitative"
+                  }
+                },
+                "x": {
+                  "fieldName": "pickup_hour",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "day_of_week",
+                  "scale": {
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Mon",
+                        "Tue",
+                        "Wed",
+                        "Thu",
+                        "Fri",
+                        "Sat",
+                        "Sun"
+                      ]
+                    },
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Average wait (minutes)"
+                }
+              },
+              "version": 3,
+              "widgetType": "heatmap"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 6
+          },
+          "widget": {
+            "name": "top-15-pickup-zones",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "e7547ffd",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`pickup_borough`",
+                      "name": "pickup_borough"
+                    },
+                    {
+                      "expression": "SUM(`trips`)",
+                      "name": "sum(trips)"
+                    },
+                    {
+                      "expression": "`pickup_zone`",
+                      "name": "pickup_zone"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "pickup_borough",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "sum(trips)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "pickup_zone",
+                  "scale": {
+                    "sort": {
+                      "by": "x-reversed"
+                    },
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Top 15 pickup zones"
+                }
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 6,
+            "y": 6
+          },
+          "widget": {
+            "name": "83ebf38e",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "e7547ffd",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`pickup_zone`",
+                      "name": "pickup_zone"
+                    },
+                    {
+                      "expression": "`pickup_borough`",
+                      "name": "pickup_borough"
+                    },
+                    {
+                      "expression": "`trips`",
+                      "name": "trips"
+                    },
+                    {
+                      "expression": "`avg_fare`",
+                      "name": "avg_fare"
+                    },
+                    {
+                      "expression": "`tip_rate`",
+                      "name": "tip_rate"
+                    },
+                    {
+                      "expression": "`avg_wait_minutes`",
+                      "name": "avg_wait_minutes"
+                    },
+                    {
+                      "expression": "`airport_trips`",
+                      "name": "airport_trips"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "pickup_zone"
+                  },
+                  {
+                    "fieldName": "pickup_borough"
+                  },
+                  {
+                    "fieldName": "trips"
+                  },
+                  {
+                    "fieldName": "avg_fare"
+                  },
+                  {
+                    "fieldName": "tip_rate"
+                  },
+                  {
+                    "fieldName": "avg_wait_minutes"
+                  },
+                  {
+                    "fieldName": "airport_trips"
+                  }
+                ]
+              },
+              "version": 2,
+              "widgetType": "table"
+            }
+          }
+        }
+      ],
+      "layoutVersion": "GRID_V1",
+      "name": "4919b084",
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "displayName": "Geography",
+      "layout": [
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "name": "trips-between-boroughs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bb6ff1c1",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`log_trips`",
+                      "name": "log_trips"
+                    },
+                    {
+                      "expression": "`dropoff_borough`",
+                      "name": "dropoff_borough"
+                    },
+                    {
+                      "expression": "`pickup_borough`",
+                      "name": "pickup_borough"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "displayName": "log_10 trips",
+                  "fieldName": "log_trips",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "x": {
+                  "fieldName": "dropoff_borough",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "pickup_borough",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "description": {
+                  "fields": [],
+                  "value": "5 = 100K trips, 6 = 1M, 7 = 10M"
+                },
+                "showDescription": true,
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Trips between boroughs"
+                }
+              },
+              "version": 3,
+              "widgetType": "heatmap"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 6,
+            "y": 0
+          },
+          "widget": {
+            "name": "same-vs-cross-borough-trips",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "abe2a2ae",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`trip_type`",
+                      "name": "trip_type"
+                    },
+                    {
+                      "expression": "SUM(`trips`)",
+                      "name": "sum(trips)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "trip_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "displayName": "Trips",
+                  "fieldName": "sum(trips)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Same vs cross-borough trips"
+                }
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 6
+          },
+          "widget": {
+            "name": "fare-distance-trip-type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "abe2a2ae",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`trip_type`",
+                      "name": "trip_type"
+                    },
+                    {
+                      "expression": "`trips`",
+                      "name": "trips"
+                    },
+                    {
+                      "expression": "`avg_fare`",
+                      "name": "avg_fare"
+                    },
+                    {
+                      "expression": "`avg_trip_miles`",
+                      "name": "avg_trip_miles"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "trip_type"
+                  },
+                  {
+                    "fieldName": "trips",
+                    "format": {
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "all"
+                      },
+                      "hideGroupSeparator": true,
+                      "significantFigures": {
+                        "type": "all"
+                      },
+                      "type": "number-plain"
+                    },
+                    "formatTemplate": ""
+                  },
+                  {
+                    "fieldName": "avg_fare",
+                    "format": {
+                      "abbreviation": "none",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "places": 2,
+                        "type": "exact"
+                      },
+                      "hideGroupSeparator": true,
+                      "type": "number-currency"
+                    }
+                  },
+                  {
+                    "fieldName": "avg_trip_miles"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "**Fare and distance by trip type**"
+                }
+              },
+              "version": 2,
+              "widgetType": "table"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 6,
+            "y": 6
+          },
+          "widget": {
+            "name": "average-fare-zone-type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "859cb161",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`pickup_service_zone`",
+                      "name": "pickup_service_zone"
+                    },
+                    {
+                      "expression": "AVG(`avg_fare`)",
+                      "name": "avg(avg_fare)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "pickup_service_zone",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "displayName": "Average base fare ($)",
+                  "fieldName": "avg(avg_fare)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Average fare by zone type"
+                }
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        }
+      ],
+      "layoutVersion": "GRID_V1",
+      "name": "65f7fc47",
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "displayName": "Pipeline health",
+      "layout": [
+        {
+          "position": {
+            "height": 3,
+            "width": 6,
+            "x": 0,
+            "y": 1
+          },
+          "widget": {
+            "name": "batch-trips",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "e19f3201",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`trips`)",
+                      "name": "sum(trips)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`source` IN ('batch')"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(trips)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Batch trips (Sep to Oct)"
+                }
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 6,
+            "x": 6,
+            "y": 1
+          },
+          "widget": {
+            "name": "stream-trips",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "e19f3201",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`trips`)",
+                      "name": "sum(trips)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`source` IN ('stream')"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(trips)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Stream trips (replayed November slice)"
+                }
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 4
+          },
+          "widget": {
+            "name": "rows-flagged-check",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "55c1cd49",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`check_name`",
+                      "name": "check_name"
+                    },
+                    {
+                      "expression": "`source`",
+                      "name": "source"
+                    },
+                    {
+                      "expression": "`flagged_rows`",
+                      "name": "flagged_rows"
+                    },
+                    {
+                      "expression": "`pct_of_trips`",
+                      "name": "pct_of_trips"
+                    }
+                  ],
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`pct_of_trips`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "check_name"
+                  },
+                  {
+                    "fieldName": "source"
+                  },
+                  {
+                    "fieldName": "flagged_rows"
+                  },
+                  {
+                    "fieldName": "pct_of_trips",
+                    "format": {
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "places": 3,
+                        "type": "exact"
+                      },
+                      "hideGroupSeparator": true,
+                      "type": "number-plain"
+                    }
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 3
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Rows flagged by check"
+                }
+              },
+              "version": 2,
+              "widgetType": "table"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 6,
+            "y": 4
+          },
+          "widget": {
+            "name": "quarantined-rows-reason",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "a5e05f5d",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`row_count`)",
+                      "name": "sum(row_count)"
+                    },
+                    {
+                      "expression": "`reject_reason`",
+                      "name": "reject_reason"
+                    },
+                    {
+                      "expression": "`source`",
+                      "name": "source"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "sum(row_count)"
+                  },
+                  {
+                    "fieldName": "reject_reason"
+                  },
+                  {
+                    "fieldName": "source"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Quarantined rows by reason"
+                }
+              },
+              "version": 2,
+              "widgetType": "table"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 1,
+            "width": 12,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "name": "8a5a2853",
+            "spec": {
+              "encodings": {
+                "text": {
+                  "fields": [],
+                  "lines": [
+                    "Flagged rows stay in Silver and are marked. Quarantined rows are removed from Silver and kept in a separate table with the reason"
+                  ]
+                }
+              },
+              "version": 1,
+              "widgetType": "text"
+            }
+          }
+        }
+      ],
+      "layoutVersion": "GRID_V1",
+      "name": "b1b03cd8",
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "displayName": "Global Filters",
+      "layoutVersion": "GRID_V1",
+      "name": "b430235b",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS"
+    }
+  ],
+  "uiSettings": {
+    "applyModeEnabled": false,
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    }
+  }
+}

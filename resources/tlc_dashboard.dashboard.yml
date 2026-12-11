@@ -1,0 +1,6 @@
+resources:
+  dashboards:
+    tlc_dashboard:
+      display_name: "NYC Ride-Hail Trips (TLC)"
+      warehouse_id: 40979bd84c863869
+      file_path: ../src/tlc_dashboard.lvdash.json
