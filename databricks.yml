@@ -1,0 +1,54 @@
+# Databricks Asset Bundle: NYC TLC trips pipeline
+#
+# Deploys:
+#   - pipeline  tlc_silver_gold : Silver + Gold (pipeline/silver.sql, pipeline/gold.sql)
+#   - job       tlc_pipeline    : Bronze batch + Bronze stream notebooks, then the pipeline
+#
+# Usage (from the repo root):
+#   databricks bundle validate
+#   databricks bundle deploy
+#   databricks bundle run tlc_pipeline
+
+bundle:
+  name: tlc-databricks-pipeline
+
+resources:
+  pipelines:
+    tlc_silver_gold:
+      name: tlc_silver_gold
+      catalog: workspace
+      schema: tlc_silver
+      serverless: true
+      libraries:
+        - file:
+            path: ./pipeline/silver.sql
+        - file:
+            path: ./pipeline/gold.sql
+
+  jobs:
+    tlc_pipeline:
+      name: tlc_pipeline
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
+      tasks:
+        - task_key: bronze_batch
+          notebook_task:
+            notebook_path: ./databricks/01_bronze_batch.py
+
+        - task_key: bronze_stream
+          notebook_task:
+            notebook_path: ./databricks/02_bronze_stream.py
+
+        - task_key: silver_gold
+          depends_on:
+            - task_key: bronze_batch
+            - task_key: bronze_stream
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.tlc_silver_gold.id}
+
+targets:
+  dev:
+    default: true
